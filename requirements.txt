@@ -1,0 +1,21 @@
+# Ray Music Player - Python 3.11+
+#   pip install -r requirements.txt
+# Linux users: your distro's packages work too and match your desktop theme better (see README).
+
+numpy>=1.24
+PyQt6>=6.5
+
+# Linux (optional): show Ray on every virtual desktop under X11
+python-xlib>=0.33; sys_platform == "linux"
+
+# Windows: hear system audio (WASAPI loopback) + read/control media players
+soundcard>=0.4.3; sys_platform == "win32"
+winrt-runtime>=2.0; sys_platform == "win32"
+winrt-Windows.Foundation>=2.0; sys_platform == "win32"
+winrt-Windows.Foundation.Collections>=2.0; sys_platform == "win32"
+winrt-Windows.Media>=2.0; sys_platform == "win32"
+winrt-Windows.Media.Control>=2.0; sys_platform == "win32"
+
+# macOS: record from a loopback device (BlackHole) + hide the Dock icon
+soundcard>=0.4.3; sys_platform == "darwin"
+pyobjc-framework-Cocoa>=10.0; sys_platform == "darwin"

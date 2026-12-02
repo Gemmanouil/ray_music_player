@@ -1,0 +1,9 @@
+* text=auto
+*.bat text eol=crlf
+*.sh text eol=lf
+*.command text eol=lf
+*.py text eol=lf
+*.npz binary
+*.png binary
+*.svg text
+model/yamnet_class_map.csv -text
