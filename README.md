@@ -54,19 +54,45 @@
 | | Status | System audio | Song info and controls |
 |---|---|---|---|
 | **Linux** | ✅ tested (KDE Plasma 6 on X11, PipeWire) | PipeWire (or PulseAudio) output monitor | MPRIS via `playerctl` |
-| **Windows 10/11** | 🧪 experimental, not yet tested on real hardware | WASAPI loopback | Windows media controls |
-| **macOS 12+** | 🧪 experimental, not yet tested on real hardware | a loopback driver such as [BlackHole](https://github.com/ExistentialAudio/BlackHole) | Spotify and Apple Music (AppleScript) |
+| **Windows 10/11** (Intel/AMD and ARM) | 🧪 experimental, not yet tested on real hardware | WASAPI loopback | Windows media controls |
+| **macOS 12+** (Intel and Apple Silicon) | 🧪 experimental, not yet tested on real hardware | a loopback driver such as [BlackHole](https://github.com/ExistentialAudio/BlackHole) | Spotify and Apple Music (AppleScript) |
 
-Tried it on Windows or macOS? Please open an issue and say whether it worked.
+> 🧪 **Have a Windows PC or a Mac? Please help test!** Follow the install steps below, then the
+> 15-minute checklist in **[TESTING.md](TESTING.md)**, and send back what you saw.
+> You don't need to know Python: every step is copy and paste.
 
 ## Install and run
 
-You need **Python 3.11 or newer** and the files in this repository:
+### What you need (all free)
+
+| What | Download | Who needs it |
+|---|---|---|
+| **Ray** itself (includes the sound-recognition model) | [**Download ZIP**](https://github.com/Gemmanouil/ray_music_player/archive/refs/heads/main.zip) | everyone |
+| **Python 3.11 or newer** (the newest is fine) | [Windows](https://www.python.org/downloads/windows/) · [macOS](https://www.python.org/downloads/macos/) | Windows and macOS (Linux already has it) |
+| **BlackHole 2ch**, a free audio driver that lets Ray hear your Mac's sound | [existential.audio/blackhole](https://existential.audio/blackhole/) (or with [Homebrew](https://brew.sh/): `brew install blackhole-2ch`) | macOS only |
+| **Spotify** app (optional: the best player for testing song titles and buttons) | [spotify.com/download](https://www.spotify.com/download/) | optional |
+| **Microsoft Visual C++ Redistributable** (only if Ray says *DLL load failed*) | [Intel/AMD PCs (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe) · [ARM PCs (ARM64)](https://aka.ms/vs/17/release/vc_redist.arm64.exe) | Windows, only if needed |
+
+You don't download the Python libraries yourself: the install step below gets them with `pip`
+from [PyPI](https://pypi.org/). For the curious, they are [PyQt6](https://pypi.org/project/PyQt6/)
+(the window and drawing) and [numpy](https://pypi.org/project/numpy/) (the sound recognition).
+On Windows and macOS there is also [soundcard](https://pypi.org/project/soundcard/) (hearing system audio).
+Windows adds [winrt](https://pypi.org/project/winrt-Windows.Media.Control/) (song info and buttons),
+and macOS adds [pyobjc](https://pypi.org/project/pyobjc-framework-Cocoa/) (hides the Dock icon).
+
+### Get the files
+
+Click [**Download ZIP**](https://github.com/Gemmanouil/ray_music_player/archive/refs/heads/main.zip)
+(or the green **Code** button at the top of this page → **Download ZIP**) and unzip it
+(Windows: right-click the ZIP → *Extract All…*; macOS: double-click it). That gives you a folder
+called `ray_music_player-main`. You don't need git, but if you have it:
 
 ```bash
 git clone https://github.com/Gemmanouil/ray_music_player.git
 cd ray_music_player
 ```
+
+Then follow the steps for your system: [Linux](#linux) · [Windows](#windows) · [macOS](#macos).
 
 ### Linux
 
@@ -94,28 +120,96 @@ Ray runs through XWayland automatically, because Wayland doesn't let apps pick t
 
 ### Windows
 
-1. Install Python from [python.org](https://www.python.org/downloads/) (tick *Add python.exe to PATH*).
-2. In the project folder: `py -m pip install -r requirements.txt`
-3. Double-click **`run_windows.bat`** (or run `pyw ray.py`).
+Windows 10 or 11, on a normal PC or an ARM laptop (Snapdragon). Nothing extra is needed for
+audio: Windows lets Ray hear what your speakers play.
+
+1. **Install Python.** Go to [python.org/downloads](https://www.python.org/downloads/), click the
+   big **Download Python** button and run the installer. On its first screen tick
+   **Add python.exe to PATH**, then click **Install Now**.
+2. **Open a terminal in the Ray folder.** Open the `ray_music_player-main` folder in File Explorer,
+   click the address bar at the top, type `cmd` and press Enter. A black window opens in that folder.
+3. **Install what Ray needs.** You only do this once, and it takes a minute or two. Paste this and
+   press Enter:
+
+   ```bat
+   py -m pip install --prefer-binary -r requirements.txt
+   ```
+
+4. **Start Ray:**
+
+   ```bat
+   py ray.py
+   ```
+
+   Ray appears at the top middle of your screen. Play some music and hover over it.
+   While you're testing, keep the black window open: if something goes wrong, the error shows
+   up there. Closing that window also closes Ray.
+
+Afterwards you can start Ray without the black window: double-click **`run_windows.bat`**, or
+turn on *Start Ray when I log in* in Ray's ⚙ settings. If Windows asks whether to run the
+file, click **Run** (or **More info → Run anyway**). It is a tiny script; open it in Notepad to see what it does.
 
 ### macOS
 
-macOS doesn't let apps listen to system audio directly, so Ray listens to a free loopback driver:
+macOS 12 or newer, on Intel or Apple Silicon. macOS doesn't let apps hear what the computer
+plays, so first you install **BlackHole**, a free audio driver that hands Ray a copy of the
+sound. Setting it up takes about 5 minutes.
 
-1. Install BlackHole: `brew install blackhole-2ch` (or download it from
-   [existential.audio](https://existential.audio/blackhole/)).
-2. Open **Audio MIDI Setup**, click **+**, choose **Create Multi-Output Device**, and tick your
-   speakers/headphones **and** *BlackHole 2ch*. Pick that Multi-Output Device as your sound output.
-3. `python3 -m pip install -r requirements.txt`
-4. Double-click **`run_macos.command`** (or run `python3 ray.py`).
-5. Allow the **Microphone** prompt (that's how macOS labels the BlackHole input) and the
-   **Automation** prompt the first time Ray reads Spotify or Music.
+1. **Install Python** from [python.org/downloads](https://www.python.org/downloads/): click
+   **Download Python** and open the `.pkg`. The `python3` that comes with macOS is too old (3.9).
+   Then open **Terminal** (press ⌘ Space, type *Terminal*, press Return) and check:
+
+   ```bash
+   python3 --version        # must say 3.11 or higher; if not, close Terminal and open it again
+   ```
+
+2. **Install BlackHole 2ch.** Download it from [existential.audio/blackhole](https://existential.audio/blackhole/)
+   (free; they ask for an email address to send the link) and run the installer. With Homebrew:
+   `brew install blackhole-2ch`.
+3. **Send your sound to both your speakers and BlackHole.**
+   1. Open **Audio MIDI Setup** (⌘ Space, type *Audio MIDI*).
+   2. Click **+** at the bottom left and choose **Create Multi-Output Device**.
+   3. Tick your speakers or headphones **and** *BlackHole 2ch*. Set your speakers as the
+      *Primary Device* and tick *Drift Correction* next to BlackHole.
+   4. In **System Settings → Sound → Output**, choose **Multi-Output Device**. (On macOS 12
+      it's called *System Preferences*; the other steps are the same.)
+
+   You should still hear everything as usual. (BlackHole missing from the list? Restart the Mac.)
+   The volume keys don't work on a Multi-Output Device; that's a macOS limitation. Set the
+   volume before you switch, or switch back to your speakers when you're done.
+4. **Go to the Ray folder in Terminal.** Type `cd ` (with a space after it), drag the
+   `ray_music_player-main` folder from Finder onto the Terminal window, and press Return.
+5. **Install what Ray needs.** You only do this once:
+
+   ```bash
+   python3 -m pip install --prefer-binary -r requirements.txt
+   ```
+
+   `--prefer-binary` matters on macOS 12 and 13: without it, pip tries to compile Qt from source and fails.
+6. **Start Ray:**
+
+   ```bash
+   python3 ray.py
+   ```
+
+   Ray appears at the top middle of your screen, just below the menu bar. It has no Dock icon.
+   To quit, use ⚙ → *Quit Ray*, or press Ctrl+C in Terminal. macOS asks two questions; say yes to both:
+   - *"Terminal" would like to access the microphone*: click **Allow**. This is how macOS
+     labels the BlackHole input. Ray only ever opens BlackHole, never your real microphone.
+     The orange dot in the menu bar shows that an input is in use.
+   - *"Terminal" wants access to control "Spotify"* (or *"Music"*), when one of them is playing:
+     click **OK**. That lets Ray show the song and makes the ⏮ ⏯ ⏭ buttons work.
+
+Afterwards you can start Ray by double-clicking **`run_macos.command`**. The first time,
+macOS may say it can't verify the file. Open **System Settings → Privacy & Security**, scroll
+down and click **Open Anyway**. On macOS 14 and older you can instead Control-click the file →
+**Open** → **Open**.
 
 ## Using Ray
 
 - **Hover** over the pill to pop it out; move the mouse away and it tucks itself back in.
   You can also click the pill.
-- **Right-click** it or press **⚙** for the settings.
+- **Right-click** it (on a Mac: two-finger click or Control-click) or press **⚙** for the settings.
 - Buttons: **⚙** settings · **⏮ ⏯ ⏭** · **🔁** repeat (off → playlist → this song) · **◐** next look.
 - Try it without playing anything: `python3 ray.py --demo` (a built-in synth loop and a fake player).
 
@@ -168,14 +262,81 @@ image and quits (that's how the screenshots above are made: `python3 tools/make_
 
 ## Troubleshooting
 
-- **It always says QUIET.** Open the settings; the bottom lines show Ray's audio and player status.
-  On Linux, check that `pw-record` (or `parec`) and `pactl` are installed. On macOS, make sure
-  your output is the Multi-Output Device that includes BlackHole.
+First open Ray's ⚙ settings: the two grey lines at the bottom say what Ray hears (*Audio: ...*)
+and where it gets song info (*Players: ...*). If something is wrong, the reason is usually there.
+
+- **I can't find Ray.** It's a small pill at the top middle of your main screen (on a Mac,
+  just below the menu bar). If the terminal says *Ray is already running*, it is: look on your
+  other monitors, or quit it with ⚙ → *Quit Ray* and start it again.
+- **It always says QUIET.** Linux: check that `pw-record` (or `parec`) and `pactl` are installed.
+  Windows: Ray listens to your *default* output, so make sure the sound plays through that device.
+  macOS: see below.
 - **No title, or greyed-out buttons.** Linux: install `playerctl`. Some players don't share
   what they play; Ray still shows the waveform and the music/talk label.
 - **Repeat is greyed out.** That player doesn't offer repeat to other apps (browsers usually don't).
 - **It covers part of my browser tabs.** Move it to another monitor in the settings, or just
   hover over it and away; collapsed it's only 320 × 34 pixels.
+
+<details>
+<summary><b>Windows problems</b></summary>
+
+- **`'py' is not recognized`.** Python came from the Microsoft Store or was installed without the
+  launcher. Use `python` instead of `py` in the commands, or reinstall Python from python.org.
+- **Typing `python` opens the Microsoft Store.** That's a Windows shortcut, not Python. Use `py`.
+- **`DLL load failed while importing QtCore`** (or another *DLL load failed*). Install the Microsoft
+  Visual C++ Redistributable ([Intel/AMD PCs](https://aka.ms/vs/17/release/vc_redist.x64.exe),
+  [ARM PCs](https://aka.ms/vs/17/release/vc_redist.arm64.exe)), then start Ray again.
+- **pip fails with *Failed building wheel* or *Microsoft Visual C++ 14.0 is required*.** Run
+  `py -m pip install --upgrade pip`, then the install command again, exactly as written
+  (with `--prefer-binary`).
+- **No song title.** Ray shows what Windows' own media box shows (the one that appears when you
+  press a media key or change the volume). Spotify, Edge, Chrome, Firefox and Media Player all
+  appear there; if your player doesn't, Ray can't see it either.
+</details>
+
+<details>
+<summary><b>macOS problems</b></summary>
+
+- **`python3 --version` still says 3.9, or a pop-up offers *command line developer tools*.**
+  That's Apple's old Python: cancel the pop-up, install Python from python.org, then quit
+  Terminal completely (⌘ Q) and open it again.
+- **pip says *externally-managed-environment*.** You're using Homebrew's Python. Use a virtual
+  environment instead, then start Ray the same way:
+
+  ```bash
+  python3 -m venv .venv
+  source .venv/bin/activate
+  python -m pip install --prefer-binary -r requirements.txt
+  python ray.py
+  ```
+
+- **pip tries to build PyQt6 and fails.** Add `--prefer-binary` to the install command (see step 5).
+- **`run_macos.command` says you don't have permission.** In Terminal, in the Ray folder, run
+  `chmod +x run_macos.command` once.
+- **It always says QUIET.** In System Settings → Sound → Output, the *Multi-Output Device* must be
+  selected. The *Audio* line in ⚙ should name BlackHole; if it says to install BlackHole, the
+  driver isn't there yet (restart the Mac after installing it). If you clicked *Don't Allow* on
+  the microphone question, turn **Terminal** on in System Settings → Privacy & Security →
+  **Microphone**, then quit and restart Ray.
+- **No song title.** On a Mac, Ray reads the **Spotify app** and **Apple Music**. Browsers
+  (YouTube etc.) still get the waveform and the music/talk label, but no title. If you
+  clicked *Don't Allow* earlier: System Settings → Privacy & Security → **Automation** →
+  Terminal → tick Spotify and Music.
+- **I can't hear anything any more.** Your speakers must be ticked in the Multi-Output Device.
+  Or simply switch the output back to your speakers.
+</details>
+
+## Uninstall
+
+1. In ⚙, turn off *Start Ray when I log in* (if you turned it on), then choose *Quit Ray*.
+2. Delete the Ray folder, and its settings folder (listed under [Privacy](#privacy)).
+3. Optional: remove the Python packages Ray installed:
+   `py -m pip uninstall -y -r requirements.txt` (Windows) or
+   `python3 -m pip uninstall -y -r requirements.txt` (macOS).
+4. macOS only: switch System Settings → Sound → Output back to your speakers, and in Audio MIDI Setup
+   select the Multi-Output Device and click **−**. To remove BlackHole: `brew uninstall blackhole-2ch`,
+   or delete `/Library/Audio/Plug-Ins/HAL/BlackHole2ch.driver` (Finder → Go → Go to Folder…) and
+   restart the Mac.
 
 ## Development
 
