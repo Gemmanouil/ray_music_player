@@ -47,6 +47,6 @@ echo "Installed: look for \"Ray Music Player\" in your app menu."
 
 if [[ "${1:-}" == "--autostart" ]]; then
     mkdir -p "$AUTOSTART"
-    cp "$DESKTOP" "$AUTOSTART/ray-music-player.desktop"
+    sed 's|ray.py"$|ray.py" --autostart|' "$DESKTOP" > "$AUTOSTART/ray-music-player.desktop"
     echo "Ray will also start when you log in (toggle it any time in Ray's settings)."
 fi

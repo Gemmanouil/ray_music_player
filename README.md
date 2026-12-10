@@ -8,7 +8,8 @@
   A small island at the top of your screen that listens to whatever your computer plays
   (Spotify, a YouTube video, anything) and tells you whether it's <b>music</b>, <b>talk</b> or
   <b>silence</b>, with a live waveform.<br>
-  Hover over it and it pops out with the song, player controls and a bigger visualizer.
+  It only shows up while something is playing, and when you hover over it, it pops out
+  with the song, player controls and a bigger visualizer.
 </p>
 
 <p align="center">
@@ -77,7 +78,8 @@ You don't download the Python libraries yourself: the install step below gets th
 from [PyPI](https://pypi.org/). For the curious, they are [PyQt6](https://pypi.org/project/PyQt6/)
 (the window and drawing) and [numpy](https://pypi.org/project/numpy/) (the sound recognition).
 On Windows and macOS there is also [soundcard](https://pypi.org/project/soundcard/) (hearing system audio).
-Windows adds [winrt](https://pypi.org/project/winrt-Windows.Media.Control/) (song info and buttons),
+Windows adds [winrt](https://pypi.org/project/winrt-Windows.Media.Control/) (song info and buttons)
+and [pycaw](https://pypi.org/project/pycaw/) (volume),
 and macOS adds [pyobjc](https://pypi.org/project/pyobjc-framework-Cocoa/) (hides the Dock icon).
 
 ### Get the files
@@ -141,7 +143,8 @@ audio: Windows lets Ray hear what your speakers play.
    py ray.py
    ```
 
-   Ray appears at the top middle of your screen. Play some music and hover over it.
+   Play some music: Ray appears at the top middle of your screen. Hover over it.
+   (While nothing is playing it stays hidden; that's normal.)
    While you're testing, keep the black window open: if something goes wrong, the error shows
    up there. Closing that window also closes Ray.
 
@@ -207,10 +210,20 @@ down and click **Open Anyway**. On macOS 14 and older you can instead Control-cl
 
 ## Using Ray
 
+- Ray is **only there while something plays.** The pill fades in when a player starts (or
+  when Ray hears music from an app without media controls) and fades out a few seconds after
+  it stops. To keep it on screen all the time, untick ⚙ → *Hide when nothing is playing*.
 - **Hover** over the pill to pop it out; move the mouse away and it tucks itself back in.
-  You can also click the pill.
+  Clicking the small pill does nothing, so you can't open it by accident.
 - **Right-click** it (on a Mac: two-finger click or Control-click) or press **⚙** for the settings.
-- Buttons: **⚙** settings · **⏮ ⏯ ⏭** · **🔁** repeat (off → playlist → this song) · **◐** next look.
+- Buttons: **⚙** settings · **🔈** mute + volume slider · **⏮ ⏯ ⏭** · **🔁** repeat (off → playlist → this song) · **◐** next look.
+- **Volume:** scroll the mouse wheel over the pill (small or popped out) to turn the computer's
+  volume up or down, 5 % per notch; the small pill shows "Volume 45%" for a moment. In the panel,
+  drag the slider or click the speaker to mute. It sets the main output device (Linux: `pactl`,
+  Windows: pycaw, macOS: AppleScript), the same volume as your desktop's volume key.
+- **Hide Ray completely:** ⚙ → *Hide Ray*. It's gone, even while music plays, and stays hidden
+  after a restart or login. Open Ray again (app menu, or `python3 ray.py`) to bring it back.
+  `ray.py --toggle` hides/shows it; bind that to a keyboard shortcut if you like.
 - Try it without playing anything: `python3 ray.py --demo` (a built-in synth loop and a fake player).
 
 The small pill shows the song title and the waveform; the popped-out panel shows what Ray hears:
@@ -266,8 +279,9 @@ First open Ray's ⚙ settings: the two grey lines at the bottom say what Ray hea
 and where it gets song info (*Players: ...*). If something is wrong, the reason is usually there.
 
 - **I can't find Ray.** It's a small pill at the top middle of your main screen (on a Mac,
-  just below the menu bar). If the terminal says *Ray is already running*, it is: look on your
-  other monitors, or quit it with ⚙ → *Quit Ray* and start it again.
+  just below the menu bar), and it's hidden while nothing is playing: play a song (or try
+  `--demo`). If the terminal says *Ray is already running*, it is: look on your other monitors,
+  or play something and quit it with ⚙ → *Quit Ray*, then start it again.
 - **It always says QUIET.** Linux: check that `pw-record` (or `parec`) and `pactl` are installed.
   Windows: Ray listens to your *default* output, so make sure the sound plays through that device.
   macOS: see below.
@@ -345,6 +359,7 @@ ray.py                  entry point
 rayplayer/
   app.py                command line, startup
   island.py             the window: pill, pop-out panel, buttons, settings menu
+  volume.py             system volume per OS (pactl / pycaw / AppleScript)
   visuals.py            bars / wave / oscilloscope
   colors.py             black & white, system theme, Going Dark
   detector.py           music / talk / silence logic on top of YAMNet
@@ -356,12 +371,15 @@ rayplayer/
   demo.py               --demo synth loop and fake player
 model/                  YAMNet weights (numpy) + class names + license
 tools/                  convert_yamnet.py, make_screenshots.py
-tests/                  test_yamnet.py (needs scipy, espeak), test_smoke.py
+tests/                  test_yamnet.py (needs scipy, espeak), test_smoke.py, test_autohide.py,
+                        test_volume_hide.py
 ```
 
 ```bash
 python3 tests/test_yamnet.py   # silence, a tone, speech and a tune must get the right labels
 python3 tests/test_smoke.py    # starts Ray off-screen in demo mode in every look and color
+python3 tests/test_autohide.py # hidden while paused, fades in/out with playback, hover-only pop-out
+python3 tests/test_volume_hide.py  # wheel/slider/mute on a pretend volume, Hide Ray + bring it back
 ```
 
 ## Credits and license

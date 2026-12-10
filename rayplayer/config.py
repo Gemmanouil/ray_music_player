@@ -14,6 +14,8 @@ DEFAULTS = {
     "style": "bars",         # bars | wave | scope
     "screen": "",            # screen name; "" = primary screen
     "cover_art": False,      # download cover art from the internet (e.g. Spotify's CDN)
+    "hide_when_idle": True,  # no pill at all while nothing is playing; it fades in when music starts
+    "hidden": False,         # "Hide Ray": gone even while music plays, until Ray is opened again
 }
 
 
@@ -46,11 +48,11 @@ class Config(dict):
 
 
 # ------------------------------------------------------------------- autostart
-def launch_command(script: Path) -> list[str]:
+def launch_command(script: Path, *extra: str) -> list[str]:
     exe = Path(sys.executable)
     if sys.platform == "win32" and exe.with_name("pythonw.exe").exists():
         exe = exe.with_name("pythonw.exe")           # no console window
-    return [str(exe), str(script)]
+    return [str(exe), str(script), *extra]
 
 
 def _linux_file() -> Path:
@@ -79,7 +81,7 @@ def autostart_enabled() -> bool:
 
 
 def set_autostart(on: bool, script: Path, icon: Path | None = None):
-    cmd = launch_command(script)
+    cmd = launch_command(script, "--autostart")    # a login start keeps Ray hidden if you hid it
     if sys.platform == "win32":
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _WIN_KEY, 0, winreg.KEY_SET_VALUE) as k:

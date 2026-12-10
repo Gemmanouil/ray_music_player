@@ -1,10 +1,17 @@
-"""The island: a small pill at the top-middle of the screen that pops out on hover."""
+"""The island: a small pill at the top-middle of the screen that pops out on hover.
+
+With "hide_when_idle" (default) there is no pill at all while nothing is playing: it fades in
+when a player starts (or music is heard) and fades out a few seconds after it stops.
+"Hide Ray" removes it completely (also while music plays) until Ray is opened again.
+The mouse wheel over the pill, or the slider in the panel, sets the computer's volume."""
 from __future__ import annotations
 
 import math
+import time
 from pathlib import Path
 
-from PyQt6.QtCore import QEasingCurve, QEvent, QPoint, QPointF, QRect, QRectF, Qt, QTimer, QUrl, QVariantAnimation
+from PyQt6.QtCore import (QEasingCurve, QEvent, QPoint, QPointF, QPropertyAnimation, QRect, QRectF, Qt, QTimer,
+                          QUrl, QVariantAnimation)
 from PyQt6.QtGui import (QActionGroup, QBrush, QColor, QCursor, QFont, QFontMetricsF, QGuiApplication,
                          QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRegion)
 from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
@@ -21,6 +28,10 @@ EW, EH = 480, 212           # popped-out panel (= window size; the rest is maske
 
 LABELS = {"QUIET": "QUIET", "MUSIC": "MUSIC", "TALK": "TALK", "MIXED": "MUSIC + TALK", "SOUND": "SOUND"}
 ELIDE = Qt.TextElideMode.ElideRight
+HIDE_AFTER = 3.0           # auto-hide: seconds after playback stops before the pill fades away
+SHOW_FOR = 4.0             # opened by hand while nothing plays: how long the pill stays up
+VOL_STEP = 0.05            # one mouse-wheel notch = 5 %
+VOL_SHOW = 1.6             # the collapsed pill shows "Volume 45%" this long after a wheel turn
 NO_PEN = Qt.PenStyle.NoPen
 NO_BRUSH = Qt.BrushStyle.NoBrush
 
@@ -152,6 +163,35 @@ def _icon_style(p, c, rad, c1, c2, ring):
     p.drawEllipse(rect)
 
 
+def _icon_speaker(p, c, s, col, level: float, muted: bool):
+    p.setPen(NO_PEN)
+    p.setBrush(col)
+    body = QPainterPath()
+    x, y = c.x() - s * 0.45, c.y()
+    body.moveTo(x - s * 0.55, y - s * 0.32)
+    body.lineTo(x - s * 0.15, y - s * 0.32)
+    body.lineTo(x + s * 0.35, y - s * 0.8)
+    body.lineTo(x + s * 0.35, y + s * 0.8)
+    body.lineTo(x - s * 0.15, y + s * 0.32)
+    body.lineTo(x - s * 0.55, y + s * 0.32)
+    body.closeSubpath()
+    p.drawPath(body)
+    pen = QPen(col, 1.6)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    p.setPen(pen)
+    p.setBrush(NO_BRUSH)
+    ox = x + s * 0.6
+    if muted:
+        d = s * 0.38
+        p.drawLine(QPointF(ox + s * 0.15, y - d), QPointF(ox + s * 0.15 + 2 * d, y + d))
+        p.drawLine(QPointF(ox + s * 0.15, y + d), QPointF(ox + s * 0.15 + 2 * d, y - d))
+        return
+    for k, need in ((1, 0.01), (2, 0.5)):
+        if level >= need:
+            rr = s * 0.42 * k
+            p.drawArc(QRectF(ox - rr, y - rr, 2 * rr, 2 * rr), -50 * 16, 100 * 16)
+
+
 # ------------------------------------------------------------------- platform
 def _x11_premap(wid: int):
     """Before the window is first shown: ask to be on every virtual desktop and to stay out of
@@ -242,6 +282,13 @@ class Island(QWidget):
         self._art_pending: set[str] = set()
         self._nam = QNetworkAccessManager(self)
         self._screen_geo = QRect()
+        self._shown = False                  # what auto-hide wants (the pill is on screen or fading in)
+        self._last_play = -1e9               # monotonic time something was last playing
+        self._vol_drag = False
+        self._vol_flash = -1e9               # monotonic time of the last wheel turn
+        self._vol_rect = QRectF()            # the slider track in the panel (empty when collapsed)
+        self.fade = QPropertyAnimation(self, b"windowOpacity", self)
+        self.fade.finished.connect(self._fade_done)
 
         self.anim = QVariantAnimation(self)
         self.anim.valueChanged.connect(self._on_anim)
@@ -264,12 +311,82 @@ class Island(QWidget):
         self._update_mask()
         self.frame.start()
         self.slow.start()
+        self._enabled = show                       # False for --snapshot: never put a window on screen
         if show:
-            if QGuiApplication.platformName() == "xcb":
-                _x11_premap(int(self.winId()))     # winId() creates the (still hidden) window
-            self.show()
-            for ms in (800, 3000):                 # backup, once the window manager has it
-                QTimer.singleShot(ms, self._platform_tweaks)
+            self._frame()
+            self._update_visibility()              # auto-hide: stays hidden until something plays
+
+    def _is_playing(self) -> bool:
+        """A player says it's playing, or music is coming out of an app that has no media controls."""
+        pl = self.player
+        if pl is not None and pl.status == "Playing":
+            return True
+        return self.viz.active and self.det.label in ("MUSIC", "MIXED")
+
+    def _update_visibility(self):
+        if not getattr(self, "_enabled", False):
+            return
+        now = time.monotonic()
+        if self._is_playing():
+            self._last_play = now
+        want = not self.cfg["hide_when_idle"] or now - self._last_play < HIDE_AFTER
+        if self._shown and not want and (self.underMouse() or self._menu_open or self.progress > 0.01):
+            want = True                            # never vanish from under the pointer
+        if self.cfg["hidden"]:
+            want = False                           # "Hide Ray": gone until it's opened again
+        if want != self._shown:
+            self._set_shown(want)
+
+    def _set_shown(self, on: bool):
+        self._shown = on
+        self.fade.stop()
+        if on:
+            if not self.isVisible():
+                self._place()
+                self.anim.stop()
+                self.progress, self._target = 0.0, 0
+                self._update_mask()
+                self.setWindowOpacity(0.0)
+                if QGuiApplication.platformName() == "xcb":
+                    _x11_premap(int(self.winId()))  # winId() creates the (still hidden) window; a re-map
+                self.show()                         # needs it again, the WM drops states on withdraw
+                for ms in (800, 3000):              # backup, once the window manager has it
+                    QTimer.singleShot(ms, self._platform_tweaks)
+            self.fade.setDuration(220)
+            self.fade.setEasingCurve(QEasingCurve(QEasingCurve.Type.OutCubic))
+            self.fade.setStartValue(self.windowOpacity())
+            self.fade.setEndValue(1.0)
+        else:
+            self._hover_timer.stop()
+            self._leave_timer.stop()
+            self.fade.setDuration(420)
+            self.fade.setEasingCurve(QEasingCurve(QEasingCurve.Type.InOutCubic))
+            self.fade.setStartValue(self.windowOpacity())
+            self.fade.setEndValue(0.0)
+        self.fade.start()
+
+    def remote(self, word: str):
+        """Commands from a second launch of Ray: show | hide | toggle."""
+        if word == "toggle":
+            word = "show" if self.cfg["hidden"] or not self._shown else "hide"
+        if word == "hide":
+            self._set_hidden(True)
+        elif word == "show":
+            self._last_play = time.monotonic() + SHOW_FOR - HIDE_AFTER    # stay up a moment even if idle
+            self._set_hidden(False)
+
+    def _set_hidden(self, on: bool):
+        self.cfg["hidden"] = bool(on)
+        self.cfg.save()
+        if on:
+            self._leave_timer.stop()
+            self._animate_to(0)
+        self._update_visibility()
+
+    def _fade_done(self):
+        if not self._shown and self.isVisible():
+            QToolTip.hideText()
+            self.hide()
 
     def _platform_tweaks(self):
         plat = QGuiApplication.platformName()
@@ -350,6 +467,12 @@ class Island(QWidget):
 
     def _slow_tick(self):
         self.engine.tick()
+        self._update_visibility()
+        vol = self.engine.volume
+        watch = self.progress > 0.01 or time.monotonic() - self._vol_flash < 3.0
+        if watch and not vol.watching:
+            vol.refresh()
+        vol.watching = watch
         if self._screen().availableGeometry() != self._screen_geo:
             self._place()
 
@@ -367,6 +490,9 @@ class Island(QWidget):
         super().leaveEvent(e)
 
     def mouseMoveEvent(self, e):
+        if self._vol_drag:
+            self._vol_from_x(e.position().x())
+            return
         name = self._hit(e.position())
         if name != self._hover_btn:
             self._hover_btn = name
@@ -383,12 +509,45 @@ class Island(QWidget):
         if e.button() != Qt.MouseButton.LeftButton:
             return
         if self.progress < 0.6:
-            self._hover_timer.stop()
-            self._animate_to(1)
+            return                                   # the panel pops out on hover only, not on click
+        if self._vol_hit(e.position()):
+            self._vol_drag = True
+            self._vol_from_x(e.position().x())
             return
         name = self._hit(e.position())
         if name:
             self._click(name)
+
+    def mouseReleaseEvent(self, e):
+        if self._vol_drag:
+            self._vol_drag = False
+            self.update()
+
+    def wheelEvent(self, e):
+        d = e.angleDelta().y() or e.angleDelta().x()
+        vol = self.engine.volume
+        if not d or vol.level is None:
+            vol.refresh()
+            return
+        notches = d / 120.0
+        vol.set_level(round((vol.level + VOL_STEP * notches) / 0.01) * 0.01)
+        self._vol_flash = time.monotonic()
+        vol.watching = True
+        if self._hover_btn == "mute" or self.progress < 0.6:
+            QToolTip.hideText()
+        self.update()
+        e.accept()
+
+    def _vol_hit(self, pos: QPointF) -> bool:
+        r = self._vol_rect
+        return (self.progress >= 0.6 and not r.isEmpty() and self.engine.volume.available
+                and r.adjusted(-6, -9, 6, 9).contains(pos))
+
+    def _vol_from_x(self, x: float):
+        r = self._vol_rect
+        if r.width() > 0:
+            self.engine.volume.set_level(_clamp((x - r.left()) / r.width()))
+            self.update()
 
     def _hit(self, pos: QPointF) -> str:
         if self.progress < 0.6:
@@ -418,6 +577,11 @@ class Island(QWidget):
         elif name == "style":
             self._set_style(self._next_style())
             QToolTip.showText(QCursor.pos(), self._tooltip("style"), self)
+        elif name == "mute":
+            vol = self.engine.volume
+            if vol.available:
+                vol.set_muted(not vol.muted)
+                QToolTip.showText(QCursor.pos(), self._tooltip("mute"), self)
         elif name == "gear":
             c, r = self._btns["gear"]
             self._open_menu(self.mapToGlobal(QPoint(int(c.x() - r), int(c.y() + r + 6))))
@@ -432,6 +596,12 @@ class Island(QWidget):
         if name == "style":
             names = dict(STYLES)
             return f"Look: {names.get(self.cfg['style'], '?')}  →  click for {names[self._next_style()]}"
+        if name == "mute":
+            vol = self.engine.volume
+            if not vol.available:
+                return "Volume: " + (vol.status or "not available")
+            pct = f"{round(vol.level * 100)}%"
+            return f"Muted ({pct}): click to unmute" if vol.muted else f"Volume {pct}: click to mute, scroll to change"
         return {"prev": "Previous", "play": "Play / pause", "next": "Next", "gear": "Settings"}.get(name, "")
 
     # -------------------------------------------------------------- settings
@@ -481,10 +651,17 @@ class Island(QWidget):
         art.setCheckable(True)
         art.setChecked(bool(self.cfg["cover_art"]))
         art.toggled.connect(self._set_cover_art)
+        idle = m.addAction("Hide when nothing is playing")
+        idle.setCheckable(True)
+        idle.setChecked(bool(self.cfg["hide_when_idle"]))
+        idle.toggled.connect(self._set_hide_when_idle)
         auto = m.addAction("Start Ray when I log in")
         auto.setCheckable(True)
         auto.setChecked(autostart_enabled())
         auto.toggled.connect(self._set_autostart)
+
+        m.addAction("Hide Ray (open Ray again to bring it back)").triggered.connect(
+            lambda: self._set_hidden(True))
 
         m.addSeparator()
         for line in self.engine.status_lines():
@@ -529,6 +706,11 @@ class Island(QWidget):
         self.cfg.save()
         self._art.clear()
         self._art_scaled.clear()
+
+    def _set_hide_when_idle(self, on: bool):
+        self.cfg["hide_when_idle"] = bool(on)
+        self.cfg.save()
+        self._update_visibility()
 
     def _set_autostart(self, on: bool):
         try:
@@ -595,6 +777,9 @@ class Island(QWidget):
         # just the song title + the waveform in the current look (no MUSIC/TALK words here)
         vr = QRectF(r.right() - 126, 7, 112, CH - 14)
         title, playing = self._pill_text()
+        vol = self.engine.volume
+        if time.monotonic() - self._vol_flash < VOL_SHOW and vol.level is not None:
+            title, playing = ("Muted" if vol.muted else f"Volume {round(vol.level * 100)}%"), True
         f = self._font(12, True)
         p.setFont(f)
         p.setPen(_fade(c.text if playing else c.text2, a))
@@ -671,10 +856,17 @@ class Island(QWidget):
         btns = {"gear": (QPointF(L + 10, cy), 10.0), "prev": (QPointF(cx - 58, cy), 13.0),
                 "play": (QPointF(cx, cy), 19.0), "next": (QPointF(cx + 58, cy), 13.0),
                 "repeat": (QPointF(cx + 106, cy), 12.0), "style": (QPointF(cx + 142, cy), 8.0)}
+        vol = self.engine.volume
+        btns["mute"] = (QPointF(L + 46, cy), 10.0)
+        track = QRectF(L + 64, cy - 2, (cx - 58 - 13 - 14) - (L + 64), 4)
+        self._vol_rect = track if a > 0.6 else QRectF()
+        self._paint_volume(p, track, a)
         self._btns = btns if a > 0.6 else {}
         for name, (pt, rad) in btns.items():
             hov = name == self._hover_btn
             enabled = pl is not None or name in ("gear", "style")
+            if name == "mute":
+                enabled = vol.available
             if name == "repeat" and not (pl and pl.loop):
                 enabled = False
             al = a * (1.0 if enabled else 0.3)
@@ -703,6 +895,25 @@ class Island(QWidget):
                 _icon_style(p, pt, rad, _fade(c.c1, al), _fade(c.c2, al), _fade(c.text, al * 0.5))
             elif name == "gear":
                 _icon_gear(p, pt, 7.5, _fade(c.text if hov else c.text2, al))
+            elif name == "mute":
+                _icon_speaker(p, pt, 7.0, _fade(c.text if hov else c.text2, al),
+                              vol.level or 0.0, vol.muted or not vol.level)
+
+    def _paint_volume(self, p: QPainter, track: QRectF, a: float):
+        c, vol = self.colors, self.engine.volume
+        on = vol.available
+        lvl = _clamp(vol.level or 0.0)
+        p.setPen(NO_PEN)
+        p.setBrush(_fade(c.text, 0.16 * a * (1 if on else 0.5)))
+        p.drawRoundedRect(track, 2, 2)
+        if not on:
+            return
+        fill = QRectF(track.left(), track.top(), track.width() * lvl, track.height())
+        p.setBrush(_fade(c.text2 if vol.muted else c.c1, a))
+        p.drawRoundedRect(fill, 2, 2)
+        knob = 6.5 if (self._vol_drag or self._vol_hit(QPointF(self.mapFromGlobal(QCursor.pos())))) else 5.0
+        p.setBrush(_fade((c.head or c.text) if not vol.muted else c.text2, a))
+        p.drawEllipse(QPointF(fill.right(), track.center().y()), knob, knob)
 
     def _paint_art(self, p: QPainter, rect: QRectF, pl: Player | None, a: float):
         c = self.colors

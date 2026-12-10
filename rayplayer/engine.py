@@ -8,6 +8,7 @@ from pathlib import Path
 from .audio import AudioCapture
 from .detector import Detector
 from .players import MediaWatcher, Player
+from .volume import VolumeControl, make_volume
 
 
 def make_backend():
@@ -25,8 +26,9 @@ def make_backend():
 
 
 class Engine:
-    def __init__(self, model_dir: Path, backend=None):
+    def __init__(self, model_dir: Path, backend=None, volume: VolumeControl | None = None):
         self.capture, self.apps, self.players = backend or make_backend()
+        self.volume = volume or make_volume()
         self.detector = Detector(self.capture, model_dir)
         self._last_active = 0.0
 
@@ -34,6 +36,7 @@ class Engine:
         if self.apps is not None:
             self.apps.start()
         self.players.start()
+        self.volume.start()
         self.detector.start()
         self.tick()
 
@@ -68,6 +71,8 @@ class Engine:
     def status_lines(self) -> list[str]:
         lines = [f"Audio: {self.capture.name}" + (f" - {self.capture.status}" if self.capture.status else "")]
         lines.append(f"Players: {self.players.backend}" + (f" - {self.players.status}" if self.players.status else ""))
+        v = self.volume
+        lines.append(f"Volume: {v.backend}" + (f" - {v.status}" if v.status else ""))
         return lines
 
     def stop(self):

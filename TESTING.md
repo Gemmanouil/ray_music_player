@@ -46,7 +46,7 @@ This only checks that Ray's window works. It plays a built-in synth loop instead
 
 | # | Do this | You should see |
 |---|---|---|
-| B1 | Run `py ray.py` / `python3 ray.py` (Mac: click **Allow** on the microphone question) | The pill appears |
+| B1 | Run `py ray.py` / `python3 ray.py` (Mac: click **Allow** on the microphone question), then play a song | Nothing shows until the song plays, then the pill fades in; pause it and the pill fades away after a few seconds |
 | B2 | Play a **song** | Within a few seconds the panel says `MUSIC` and the waveform moves with the song |
 | B3 | Play someone **talking** | `TALK` |
 | B4 | Play something with both, e.g. a vlog with background music (optional) | `MUSIC + TALK` |
@@ -73,7 +73,9 @@ This only checks that Ray's window works. It plays a built-in synth loop instead
 | D4 | ⚙ → *Colors* → *Match system theme*, then switch your system between light and dark mode | Ray changes with it |
 | D5 | With two monitors: ⚙ → *Show on screen* (optional) | Ray moves to the other monitor |
 | D6 | ⚙ → tick *Start Ray when I log in*, then sign out and back in (optional) | Ray starts by itself. Untick it afterwards if you don't want to keep it |
-| D7 | Open Task Manager (Ctrl+Shift+Esc) or Activity Monitor while music plays | Note the CPU % of the Python process that runs Ray |
+| D7 | While music plays, scroll the mouse wheel over the pill, then pop it out and drag the volume slider / click the speaker | The computer's volume changes (check the system volume icon), the speaker mutes and unmutes |
+| D8 | ⚙ → *Hide Ray*, then start Ray again the same way you did before | Ray disappears even with music playing, and comes back when started again |
+| D9 | Open Task Manager (Ctrl+Shift+Esc) or Activity Monitor while music plays | Note the CPU % of the Python process that runs Ray |
 
 ## Send your results
 
@@ -91,7 +93,7 @@ Players line:  (the "Players: ..." line at the bottom of the ⚙ menu)
 A1  A2  A3  A4  A5  A6
 B1  B2  B3  B4  B5  B6
 C1  C2  C3  C4  C5
-D1  D2  D3  D4  D5  D6  D7 (CPU %: )
+D1  D2  D3  D4  D5  D6  D7  D8  D9 (CPU %: )
 
 What went wrong or felt weird:
 

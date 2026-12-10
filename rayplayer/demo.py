@@ -10,6 +10,7 @@ import numpy as np
 
 from .audio import CHUNK, SAMPLE_RATE, ThreadedCapture
 from .players import MediaWatcher, Player
+from .volume import VolumeControl
 
 
 def synth_loop(seconds: float = 8.0, sr: int = SAMPLE_RATE, bpm: float = 118.0) -> np.ndarray:
@@ -84,6 +85,23 @@ class DemoPlayers(MediaWatcher):
 
     def do_set_loop(self, player, mode):
         self.loop = mode
+
+
+class DemoVolume(VolumeControl):
+    """Pretend volume: the demo never touches the real output device."""
+    backend = "Demo volume"
+
+    def setup(self):
+        self._v, self._m = 0.6, False
+
+    def read(self):
+        return self._v, self._m
+
+    def write_level(self, v):
+        self._v = v
+
+    def write_mute(self, on):
+        self._m = on
 
 
 def make_demo_backend():
