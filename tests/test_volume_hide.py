@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from PyQt6.QtCore import QEvent, QPoint, QPointF, Qt, qInstallMessageHandler  # noqa: E402
-from PyQt6.QtGui import QMouseEvent, QWheelEvent  # noqa: E402
+from PyQt6.QtGui import QEnterEvent, QMouseEvent, QWheelEvent  # noqa: E402
 from PyQt6.QtWidgets import QApplication  # noqa: E402
 
 from rayplayer.config import Config  # noqa: E402
@@ -104,18 +104,31 @@ def main() -> int:
         isl._animate_to(0)
         wait_until(lambda: isl.progress < 0.01, 2.0)
         isl._set_hidden(True)
-        hidden = wait_until(lambda: not isl.isVisible(), 3.0)
-        check("Hide Ray: gone while music plays", hidden and backend[0].playing)
+        gone = lambda: not isl.isVisible() or isl.windowOpacity() < 0.01      # noqa: E731
+        check("Hide Ray: invisible while music plays", wait_until(gone, 3.0) and backend[0].playing)
         check("hidden is saved", Config(cfg.path)["hidden"] is True)
         wait_until(lambda: False, 1.5)
-        check("stays hidden", not isl.isVisible())
+        check("stays hidden", gone())
+
+        # hover over its spot: it fades back in (and pops out); leave: it vanishes again
+        isl._peek_block = False
+        isl.setAttribute(Qt.WidgetAttribute.WA_UnderMouse, True)
+        QApplication.sendEvent(isl, QEnterEvent(QPointF(EW / 2, CH / 2), QPointF(EW / 2, CH / 2),
+                                                isl.mapToGlobal(QPointF(EW / 2, CH / 2))))
+        peek = wait_until(lambda: isl.windowOpacity() > 0.99 and isl.progress > 0.99, 3.0)
+        check("hover its spot: back and popped out", peek, f"opacity {isl.windowOpacity():.2f}")
+        isl.setAttribute(Qt.WidgetAttribute.WA_UnderMouse, False)
+        QApplication.sendEvent(isl, QEvent(QEvent.Type.Leave))
+        check("move away: invisible again", wait_until(gone, 4.0))
+        check("still hidden (setting kept)", Config(cfg.path)["hidden"] is True)
+
         isl.remote("show")
         shown = wait_until(lambda: isl.isVisible() and isl.windowOpacity() > 0.99, 3.0)
         check("opened again: back", shown and Config(cfg.path)["hidden"] is False)
         isl.remote("toggle")
-        check("toggle: hides", wait_until(lambda: not isl.isVisible(), 3.0))
+        check("toggle: hides", wait_until(lambda: isl.windowOpacity() < 0.01, 3.0))
         isl.remote("toggle")
-        check("toggle: shows", wait_until(lambda: isl.isVisible(), 3.0))
+        check("toggle: shows", wait_until(lambda: isl.isVisible() and isl.windowOpacity() > 0.99, 3.0))
         engine.stop()
     print("ALL PASS" if all(results) else "SOME FAILED")
     return 0 if all(results) else 1

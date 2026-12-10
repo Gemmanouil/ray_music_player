@@ -2,7 +2,8 @@
 
 With "hide_when_idle" (default) there is no pill at all while nothing is playing: it fades in
 when a player starts (or music is heard) and fades out a few seconds after it stops.
-"Hide Ray" removes it completely (also while music plays) until Ray is opened again.
+"Hide Ray" makes the pill invisible (also while music plays); hovering where it sits brings it back
+for as long as the pointer stays there.
 The mouse wheel over the pill, or the slider in the panel, sets the computer's volume."""
 from __future__ import annotations
 
@@ -283,6 +284,8 @@ class Island(QWidget):
         self._nam = QNetworkAccessManager(self)
         self._screen_geo = QRect()
         self._shown = False                  # what auto-hide wants (the pill is on screen or fading in)
+        self._ghost = False                  # "Hide Ray": on screen but invisible until hovered
+        self._peek_block = False             # just hidden from the menu: no peeking until the pointer leaves
         self._last_play = -1e9               # monotonic time something was last playing
         self._vol_drag = False
         self._vol_flash = -1e9               # monotonic time of the last wheel turn
@@ -332,13 +335,15 @@ class Island(QWidget):
         want = not self.cfg["hide_when_idle"] or now - self._last_play < HIDE_AFTER
         if self._shown and not want and (self.underMouse() or self._menu_open or self.progress > 0.01):
             want = True                            # never vanish from under the pointer
-        if self.cfg["hidden"]:
-            want = False                           # "Hide Ray": gone until it's opened again
-        if want != self._shown:
-            self._set_shown(want)
+        ghost = False
+        if self.cfg["hidden"]:                     # "Hide Ray": invisible, but hovering its spot shows it
+            peek = self.underMouse() or self._menu_open or self._vol_drag or self.progress > 0.01
+            ghost = self._peek_block or not peek
+        if want != self._shown or (want and ghost != self._ghost):
+            self._set_shown(want, ghost)
 
-    def _set_shown(self, on: bool):
-        self._shown = on
+    def _set_shown(self, on: bool, ghost: bool = False):
+        self._shown, self._ghost = on, ghost
         self.fade.stop()
         if on:
             if not self.isVisible():
@@ -352,10 +357,11 @@ class Island(QWidget):
                 self.show()                         # needs it again, the WM drops states on withdraw
                 for ms in (800, 3000):              # backup, once the window manager has it
                     QTimer.singleShot(ms, self._platform_tweaks)
-            self.fade.setDuration(220)
-            self.fade.setEasingCurve(QEasingCurve(QEasingCurve.Type.OutCubic))
+            self.fade.setDuration(160 if not ghost else 420)
+            self.fade.setEasingCurve(QEasingCurve(QEasingCurve.Type.OutCubic if not ghost
+                                                  else QEasingCurve.Type.InOutCubic))
             self.fade.setStartValue(self.windowOpacity())
-            self.fade.setEndValue(1.0)
+            self.fade.setEndValue(0.0 if ghost else 1.0)  # a ghost stays mapped (opacity 0) to feel the hover
         else:
             self._hover_timer.stop()
             self._leave_timer.stop()
@@ -378,9 +384,11 @@ class Island(QWidget):
     def _set_hidden(self, on: bool):
         self.cfg["hidden"] = bool(on)
         self.cfg.save()
+        self._peek_block = bool(on)
         if on:
             self._leave_timer.stop()
             self._animate_to(0)
+            QToolTip.hideText()
         self._update_visibility()
 
     def _fade_done(self):
@@ -479,12 +487,15 @@ class Island(QWidget):
     # ----------------------------------------------------------------- mouse
     def enterEvent(self, e):
         self._leave_timer.stop()
+        if self._ghost and not self._peek_block:
+            QTimer.singleShot(0, self._update_visibility)     # peek: fade the hidden pill in
         if self._target == 0:
             self._hover_timer.start()
         super().enterEvent(e)
 
     def leaveEvent(self, e):
         self._hover_timer.stop()
+        self._peek_block = False
         if not self._menu_open:
             self._leave_timer.start()
         super().leaveEvent(e)
@@ -660,8 +671,10 @@ class Island(QWidget):
         auto.setChecked(autostart_enabled())
         auto.toggled.connect(self._set_autostart)
 
-        m.addAction("Hide Ray (open Ray again to bring it back)").triggered.connect(
-            lambda: self._set_hidden(True))
+        hide = m.addAction("Hide Ray (hover its spot to peek)")
+        hide.setCheckable(True)
+        hide.setChecked(bool(self.cfg["hidden"]))
+        hide.toggled.connect(self._set_hidden)
 
         m.addSeparator()
         for line in self.engine.status_lines():
@@ -674,7 +687,10 @@ class Island(QWidget):
         self._leave_timer.stop()
         m.exec(gpos)
         self._menu_open = False
-        if not self.underMouse():
+        if self._peek_block:                     # just picked "Hide Ray": tuck in and vanish now
+            self._animate_to(0)
+            self._update_visibility()
+        elif not self.underMouse():
             self._leave_timer.start()
 
     def _set_colors(self, key: str):

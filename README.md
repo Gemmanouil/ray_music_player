@@ -221,9 +221,11 @@ down and click **Open Anyway**. On macOS 14 and older you can instead Control-cl
   volume up or down, 5 % per notch; the small pill shows "Volume 45%" for a moment. In the panel,
   drag the slider or click the speaker to mute. It sets the main output device (Linux: `pactl`,
   Windows: pycaw, macOS: AppleScript), the same volume as your desktop's volume key.
-- **Hide Ray completely:** ⚙ → *Hide Ray*. It's gone, even while music plays, and stays hidden
-  after a restart or login. Open Ray again (app menu, or `python3 ray.py`) to bring it back.
-  `ray.py --toggle` hides/shows it; bind that to a keyboard shortcut if you like.
+- **Hide Ray:** ⚙ → *Hide Ray*. The pill turns invisible, even while music plays. Hover over
+  its spot at the top of the screen and it fades back in (and pops out as usual); move away and
+  it disappears again. It stays hidden after a restart or login. Untick ⚙ → *Hide Ray*, or open
+  Ray again (app menu, or `python3 ray.py`), to keep it visible. `ray.py --toggle` switches it;
+  bind that to a keyboard shortcut if you like.
 - Try it without playing anything: `python3 ray.py --demo` (a built-in synth loop and a fake player).
 
 The small pill shows the song title and the waveform; the popped-out panel shows what Ray hears:

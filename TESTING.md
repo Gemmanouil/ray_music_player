@@ -74,7 +74,7 @@ This only checks that Ray's window works. It plays a built-in synth loop instead
 | D5 | With two monitors: ⚙ → *Show on screen* (optional) | Ray moves to the other monitor |
 | D6 | ⚙ → tick *Start Ray when I log in*, then sign out and back in (optional) | Ray starts by itself. Untick it afterwards if you don't want to keep it |
 | D7 | While music plays, scroll the mouse wheel over the pill, then pop it out and drag the volume slider / click the speaker | The computer's volume changes (check the system volume icon), the speaker mutes and unmutes |
-| D8 | ⚙ → *Hide Ray*, then start Ray again the same way you did before | Ray disappears even with music playing, and comes back when started again |
+| D8 | While music plays: ⚙ → *Hide Ray*, move the mouse away, then hover over the top middle of the screen | Ray disappears, fades back in while you hover there, and disappears again when you move away |
 | D9 | Open Task Manager (Ctrl+Shift+Esc) or Activity Monitor while music plays | Note the CPU % of the Python process that runs Ray |
 
 ## Send your results
